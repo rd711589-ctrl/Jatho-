@@ -11,17 +11,29 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Unzip Source Code
+      - name: Unzip and Locate Project
         run: |
-          unzip -o *.zip
-          if [ ! -f "package.json" ]; then
-            SUBDIR=$(find . -maxdepth 2 -name "package.json" -printf "%h\n" | head -n 1)
-            if [ -n "$SUBDIR" ] && [ "$SUBDIR" != "." ]; then
-              cp -r "$SUBDIR"/* .
-            fi
+          mkdir -p extracted
+          unzip -o "*.zip" -d extracted
+          ls -la extracted
+          
+          # Find where gradlew or package.json is located
+          GRADLE_DIR=$(find extracted -name "gradlew" -printf "%h\n" | head -n 1)
+          PKG_DIR=$(find extracted -name "package.json" -printf "%h\n" | head -n 1)
+          
+          if [ -n "$PKG_DIR" ]; then
+            echo "PROJECT_ROOT=$PKG_DIR" >> $GITHUB_ENV
+            echo "HAS_NODE=true" >> $GITHUB_ENV
+          elif [ -n "$GRADLE_DIR" ]; then
+            echo "PROJECT_ROOT=$GRADLE_DIR" >> $GITHUB_ENV
+            echo "HAS_NODE=false" >> $GITHUB_ENV
+          else
+            echo "Could not find project files inside zip!"
+            exit 1
           fi
 
       - name: Setup Node.js
+        if: env.HAS_NODE == 'true'
         uses: actions/setup-node@v4
         with:
           node-version: '20'
@@ -33,19 +45,18 @@ jobs:
           java-version: '17'
 
       - name: Install dependencies and build web
+        if: env.HAS_NODE == 'true'
         run: |
+          cd "$PROJECT_ROOT"
           npm install
           npm run build
 
-      - name: Generate App Icons from icon-512.png
-        run: |
-          mkdir -p assets
-          cp public/icon-512.png assets/icon.png
-          npx @capacitor/assets generate --android
-
       - name: Build Android AAB
         run: |
-          cd android
+          cd "$PROJECT_ROOT"
+          if [ -d "android" ]; then
+            cd android
+          fi
           chmod +x gradlew
           ./gradlew bundleRelease
 
@@ -53,4 +64,4 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: StudyQuizMaster-Final-Release-AAB
-          path: android/app/build/outputs/bundle/release/*.aab
+          path: extracted/**/*.aab
