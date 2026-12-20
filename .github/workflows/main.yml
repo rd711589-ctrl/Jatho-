@@ -1,0 +1,46 @@
+name: Build Android AAB
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Install dependencies and build web
+        run: |
+          npm install
+          npm run build
+
+      - name: Generate App Icons from icon-512.png
+        run: |
+          mkdir -p assets
+          cp public/icon-512.png assets/icon.png
+          npx @capacitor/assets generate --android
+
+      - name: Build Android AAB
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew bundleRelease
+
+      - name: Upload AAB Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: StudyQuizMaster-Final-Release-AAB
+          path: android/app/build/outputs/bundle/release/*.aab
